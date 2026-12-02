@@ -15,16 +15,29 @@ const sb=supabase.createClient(CFG.URL,CFG.ANON),$=i=>document.getElementById(i)
 const M='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/',pub=p=>sb.storage.from('photos').getPublicUrl(p).data.publicUrl;
 let ev=null,found=[];
 (async()=>{const{data}=await sb.from('events').select('*').eq('slug',slug||'').maybeSingle();ev=data;$('t').textContent=ev?ev.name:'Event not found';if(!ev)$('f').classList.add('hide')})();
-async function go(){const f=$('s').files[0],n=$('n').value.trim(),m=$('m').value.trim();
- if(!n||!m||!f)return $('msg').textContent='Please enter your name, mobile number and a selfie.';if(!$('ok').checked)return $('msg').textContent='Please tick the consent box.';
- $('go').disabled=true;$('msg').textContent='Loading face model...';
- await faceapi.nets.ssdMobilenetv1.loadFromUri(M);await faceapi.nets.faceLandmark68Net.loadFromUri(M);await faceapi.nets.faceRecognitionNet.loadFromUri(M);
- $('msg').textContent='Looking at your selfie...';const me=await faceapi.detectSingleFace(await faceapi.bufferToImage(f),new faceapi.SsdMobilenetv1Options({minConfidence:0.3})).withFaceLandmarks().withFaceDescriptor();
- if(!me){$('go').disabled=false;return $('msg').textContent='No face found. Try a brighter, front-facing selfie.'}
- await sb.from('guests').insert({event_id:ev.id,name:n,mobile:m});
- const{data}=await sb.from('photos').select('id,path,descriptors').eq('event_id',ev.id);
- found=(data||[]).filter(p=>(p.descriptors||[]).some(d=>faceapi.euclideanDistance(me.descriptor,d)<0.58));
- $('msg').textContent=found.length?'':'No matches yet. New photos are added during the event, so try again later.';show();$('go').disabled=false}
+function say(t,err){const m=$('msg');m.textContent=t;m.style.color=err?'#b42318':'';m.scrollIntoView({behavior:'smooth',block:'center'})}
+function small(f){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);res(c)};i.onerror=()=>rej(new Error('Could not read this photo. Try another selfie.'));i.src=URL.createObjectURL(f)})}
+async function go(){
+ const f=$('s').files[0],n=$('n').value.trim(),m=$('m').value.trim();
+ if(!n||!m||!f)return say('Please enter your name, mobile number and a selfie.',1);
+ if(!$('ok').checked)return say('Please tick the consent box.',1);
+ $('go').disabled=true;
+ try{
+  say('Loading face model (the first time can take 10-20 seconds)...');
+  await faceapi.nets.ssdMobilenetv1.loadFromUri(M);await faceapi.nets.faceLandmark68Net.loadFromUri(M);await faceapi.nets.faceRecognitionNet.loadFromUri(M);
+  say('Reading your selfie...');
+  const c=await small(f);
+  const me=await faceapi.detectSingleFace(c,new faceapi.SsdMobilenetv1Options({minConfidence:0.3})).withFaceLandmarks().withFaceDescriptor();
+  if(!me)return say('No face found. Try a brighter, front-facing selfie.',1);
+  say('Searching photos...');
+  await sb.from('guests').insert({event_id:ev.id,name:n,mobile:m});
+  const{data,error}=await sb.from('photos').select('id,path,descriptors').eq('event_id',ev.id);
+  if(error)throw error;
+  found=(data||[]).filter(p=>(p.descriptors||[]).some(d=>faceapi.euclideanDistance(me.descriptor,d)<0.58));
+  say(found.length?'':'No matches yet. New photos are added during the event, so try again later.');show();
+ }catch(e){console.error(e);say('Something went wrong: '+(e.message||e)+'. Check your internet and try again.',1)}
+ finally{$('go').disabled=false}
+}
 function show(){$('res').classList.toggle('hide',!found.length);$('rt').textContent=`${found.length} photo${found.length==1?'':'s'} found`;
  $('grid').innerHTML=found.map(p=>`<div class="ph" id="p${p.id}"><img loading="lazy" src="${pub(p.path)}"><div class="b"><button onclick="dl('${p.path}')">Download</button><button onclick="no('${p.id}')">Not me</button></div></div>`).join('')}
 function no(id){found=found.filter(p=>p.id!==id);show()}
