@@ -1,55 +1,65 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=DM+Sans:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><script src="config.js"></script></head>
 <body><main>
-<div id="login" class="box"><h1>Admin login</h1><div class="row"><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button class="p" onclick="login()">Sign in</button></div></div>
+<div id="login" class="box login"><p class="brand">Event Gallery admin</p><h1>Sign in</h1>
+<div class="row"><input id="em" type="email" placeholder="Email" autocomplete="username"></div>
+<div class="row"><input id="pw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()"></div>
+<button class="p" onclick="login()">Sign in</button></div>
 <div id="app" class="hide">
-<div class="row"><h1 style="flex:1">Events</h1><button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button></div>
-<div class="box"><div class="row"><input id="en" placeholder="New event name"><button class="p" onclick="addEvent()">Create event</button></div>
-<div class="row"><select id="sel" onchange="pick()"></select><button onclick="renameEvent()">Rename</button><button class="d" onclick="delEvent()">Delete event</button></div></div>
-<div id="ev" class="hide">
-<div class="box"><h2>Guest QR code</h2><div class="row"><div id="qr"></div><div><div id="lnk" class="mut" style="word-break:break-all"></div><button onclick="dlQR()">Download QR</button></div></div></div>
-<div class="box"><h2>Photos <span id="cnt" class="mut"></span></h2>
-<div class="row"><input id="up" type="file" accept="image/*" multiple><button onclick="upload()">Add photos</button>
-<select id="gf" onchange="load()"></select><span id="idx" class="mut"></span></div>
-<p class="mut">Keep this tab open: new photos from the watcher get face-indexed here automatically.</p><div id="grid" class="grid"></div></div>
-<div class="box"><h2>Guests who searched</h2><div id="gl" class="mut"></div></div></div></div></main>
+<header class="top"><p class="brand">Event Gallery admin</p><div class="row" style="margin:0"><select id="sel" onchange="pick()" aria-label="Event"></select><button class="p" onclick="addEvent()">New event</button><button onclick="sb.auth.signOut().then(()=>location.reload())">Sign out</button></div></header>
+<div id="empty" class="box hide"><h2>No events yet</h2><p class="mut">Create your first event to get a QR code for guests.</p></div>
+<div id="ev" class="hide"><h1 id="en2"></h1>
+<div class="stats"><div class="stat"><b id="st1">0</b>Photos</div><div class="stat"><b id="st2">0</b>Face-indexed</div><div class="stat"><b id="st3">0</b>Guests</div></div>
+<nav class="tabs"><button class="on" onclick="tab('p')">Photos</button><button onclick="tab('q')">Guest QR code</button><button onclick="tab('g')">Guests</button><button onclick="tab('s')">Event settings</button></nav>
+<section id="pn-p" class="panel">
+<label class="drop" ondragover="event.preventDefault()" ondrop="event.preventDefault();$('up').files=event.dataTransfer.files;upload()"><input id="up" type="file" accept="image/*" multiple hidden onchange="upload()"><b>Add photos</b><span>Click here or drop images. Photos from the watcher appear automatically.</span></label>
+<div class="row"><select id="gf" onchange="load()" aria-label="Filter by group"></select><span id="idx" class="mut"></span></div>
+<p class="mut">Keep this tab open so new photos get their faces read.</p><div id="grid" class="grid"></div></section>
+<section id="pn-q" class="panel hide"><h2>Guest QR code</h2><p class="mut">Print it or show it on a screen. Guests scan it to find their photos.</p>
+<div class="row"><div id="qr" class="qrbox"></div><div style="flex:1;min-width:200px"><div id="lnk" class="mut" style="word-break:break-all"></div><div class="row"><button class="p" onclick="dlQR()">Download QR</button><button onclick="copyLink()">Copy link</button></div></div></div></section>
+<section id="pn-g" class="panel hide"><h2>Guests who searched</h2><div id="gl"></div></section>
+<section id="pn-s" class="panel hide"><h2>Event settings</h2><div class="row"><button onclick="renameEvent()">Rename event</button><button class="d" onclick="delEvent()">Delete event and all its photos</button></div></section>
+</div></div></main>
 <script>
 const sb=supabase.createClient(CFG.URL,CFG.ANON);let cur=null,evs=[],busy=false;const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pub=p=>sb.storage.from('photos').getPublicUrl(p).data.publicUrl;
 const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+Math.random().toString(36).slice(2,6);
+const M='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
+function tab(n){['p','q','g','s'].forEach(k=>$('pn-'+k).classList.toggle('hide',k!==n));document.querySelectorAll('.tabs button').forEach((b,i)=>b.classList.toggle('on',['p','q','g','s'][i]===n))}
 async function login(){const{error}=await sb.auth.signInWithPassword({email:$('em').value,password:$('pw').value});error?alert(error.message):init()}
 async function init(){const{data}=await sb.auth.getSession();if(!data.session)return;$('login').classList.add('hide');$('app').classList.remove('hide');
  await faceapi.nets.ssdMobilenetv1.loadFromUri(M);await faceapi.nets.faceLandmark68Net.loadFromUri(M);await faceapi.nets.faceRecognitionNet.loadFromUri(M);loadEvents();setInterval(index,8000)}
-const M='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
-async function loadEvents(){const{data}=await sb.from('events').select('*').order('created_at',{ascending:false});evs=data||[];
- $('sel').innerHTML=evs.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');pick()}
-function pick(){cur=evs.find(e=>e.id===$('sel').value);$('ev').classList.toggle('hide',!cur);if(!cur)return;
- const u=location.href.replace(/admin\.html.*$/,'')+'guest.html?e='+cur.slug;$('lnk').textContent=u;$('qr').innerHTML='';new QRCode($('qr'),{text:u,width:160,height:160});load();guests()}
+async function loadEvents(keep){const{data}=await sb.from('events').select('*').order('created_at',{ascending:false});evs=data||[];
+ $('sel').innerHTML=evs.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('');if(keep)$('sel').value=keep;pick()}
+function pick(){cur=evs.find(e=>e.id===$('sel').value);$('ev').classList.toggle('hide',!cur);$('empty').classList.toggle('hide',!!cur);if(!cur)return;
+ $('en2').textContent=cur.name;const u=location.href.replace(/admin\.html.*$/,'')+'guest.html?e='+cur.slug;$('lnk').textContent=u;$('qr').innerHTML='';new QRCode($('qr'),{text:u,width:180,height:180});load();guests()}
 function dlQR(){const c=$('qr').querySelector('canvas');const a=document.createElement('a');a.download=cur.slug+'-qr.png';a.href=c.toDataURL();a.click()}
-async function addEvent(){const n=$('en').value.trim();if(!n)return;await sb.from('events').insert({name:n,slug:slug(n)});$('en').value='';loadEvents()}
-async function renameEvent(){const n=prompt('New name',cur.name);if(n){await sb.from('events').update({name:n}).eq('id',cur.id);loadEvents()}}
+function copyLink(){navigator.clipboard.writeText($('lnk').textContent).then(()=>alert('Link copied'))}
+async function addEvent(){const n=prompt('Event name');if(!n||!n.trim())return;await sb.from('events').insert({name:n.trim(),slug:slug(n)});loadEvents()}
+async function renameEvent(){const n=prompt('New name',cur.name);if(n&&n.trim()){await sb.from('events').update({name:n.trim()}).eq('id',cur.id);loadEvents(cur.id)}}
 async function delEvent(){if(!confirm('Delete event, all photos and guest data?'))return;
  const{data}=await sb.from('photos').select('path').eq('event_id',cur.id);if(data?.length)await sb.storage.from('photos').remove(data.map(p=>p.path));
  await sb.from('events').delete().eq('id',cur.id);loadEvents()}
 async function load(){if(!cur)return;const{data}=await sb.from('photos').select('id,path,grp,descriptors').eq('event_id',cur.id).order('created_at',{ascending:false});
  const all=data||[],g=$('gf').value||'';const gs=[...new Set(all.map(p=>p.grp).filter(Boolean))];
- $('gf').innerHTML='<option value="">All groups</option>'+gs.map(x=>`<option ${x===g?'selected':''}>${x}</option>`).join('');
- const list=g?all.filter(p=>p.grp===g):all;$('cnt').textContent=`(${all.length})`;
- $('grid').innerHTML=list.map(p=>`<div class="ph"><img loading="lazy" src="${pub(p.path)}">${p.grp?`<span class="tag">${p.grp}</span>`:''}<div class="b"><button onclick="setGrp('${p.id}')">Group</button><button class="d" onclick="delPhoto('${p.id}','${p.path}')">Delete</button></div></div>`).join('')||'<p class="mut">No photos yet. Copy photos into the watcher folder or add them here.</p>'}
+ $('gf').innerHTML='<option value="">All groups</option>'+gs.map(x=>`<option value="${esc(x)}" ${x===g?'selected':''}>${esc(x)}</option>`).join('');
+ const list=g?all.filter(p=>p.grp===g):all;$('st1').textContent=all.length;$('st2').textContent=all.filter(p=>p.descriptors).length;
+ $('grid').innerHTML=list.map(p=>`<div class="ph"><img loading="lazy" src="${pub(p.path)}" alt="">${p.grp?`<span class="tag">${esc(p.grp)}</span>`:''}<div class="b"><button onclick="setGrp('${p.id}')">Group</button><button class="d" onclick="delPhoto('${p.id}','${p.path}')">Delete</button></div></div>`).join('')||'<p class="mut">No photos yet. Copy photos into the watcher folder or add them above.</p>'}
 async function setGrp(id){const g=prompt('Group name (empty to clear)');if(g===null)return;await sb.from('photos').update({grp:g.trim()||null}).eq('id',id);load()}
 async function delPhoto(id,p){if(!confirm('Delete this photo?'))return;await sb.storage.from('photos').remove([p]);await sb.from('photos').delete().eq('id',id);load()}
 function shrink(f){return new Promise(r=>{const i=new Image();i.onload=()=>{const s=Math.min(1,2000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.85)};i.src=URL.createObjectURL(f)})}
-async function upload(){for(const f of $('up').files){const b=await shrink(f),p=`${cur.id}/${crypto.randomUUID()}.jpg`;
- await sb.storage.from('photos').upload(p,b,{contentType:'image/jpeg'});await sb.from('photos').insert({event_id:cur.id,path:p})}$('up').value='';load()}
+async function upload(){const fs=[...$('up').files];let k=0;for(const f of fs){$('idx').textContent=`Uploading ${++k} of ${fs.length}...`;const b=await shrink(f),p=`${cur.id}/${crypto.randomUUID()}.jpg`;
+ await sb.storage.from('photos').upload(p,b,{contentType:'image/jpeg'});await sb.from('photos').insert({event_id:cur.id,path:p})}$('up').value='';$('idx').textContent='';load()}
 async function index(){if(busy||!cur)return;busy=true;try{const{data}=await sb.from('photos').select('id,path').eq('event_id',cur.id).is('descriptors',null).limit(5);
- for(const p of data||[]){$('idx').textContent='Indexing faces...';const img=await faceapi.fetchImage(pub(p.path));
+ for(const p of data||[]){$('idx').textContent='Reading faces...';const img=await faceapi.fetchImage(pub(p.path));
   const r=await faceapi.detectAllFaces(img,new faceapi.SsdMobilenetv1Options({minConfidence:0.3})).withFaceLandmarks().withFaceDescriptors();
   await sb.from('photos').update({descriptors:r.map(x=>Array.from(x.descriptor).map(v=>+v.toFixed(3)))}).eq('id',p.id)}
  $('idx').textContent=data?.length?'':'All photos indexed';if(data?.length)load()}catch(e){console.error(e)}busy=false}
-async function guests(){const{data}=await sb.from('guests').select('*').eq('event_id',cur.id).order('created_at',{ascending:false});
- $('gl').innerHTML=(data||[]).map(g=>`${g.name} - ${g.mobile}`).join('<br>')||'No guests yet.'}
+async function guests(){const{data}=await sb.from('guests').select('*').eq('event_id',cur.id).order('created_at',{ascending:false});$('st3').textContent=(data||[]).length;
+ $('gl').innerHTML=(data||[]).length?'<table><tr><th>Name</th><th>Mobile</th><th>Time</th></tr>'+data.map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.mobile)}</td><td>${new Date(g.created_at).toLocaleString()}</td></tr>`).join('')+'</table>':'<p class="mut">No guests yet.</p>'}
 init();
 </script></body></html>

@@ -12,3 +12,10 @@ create policy "admin read guests" on guests for select to authenticated using(tr
 create policy "admin delete guests" on guests for delete to authenticated using(true);
 insert into storage.buckets(id,name,public) values('photos','photos',true);
 create policy "admin storage" on storage.objects for all to authenticated using(bucket_id='photos') with check(bucket_id='photos');
+
+-- Permissions for the API roles (required on newer Supabase projects)
+grant usage on schema public to anon, authenticated, service_role;
+grant all on public.events, public.photos, public.guests to service_role;
+grant select on public.events, public.photos to anon;
+grant insert on public.guests to anon;
+grant select, insert, update, delete on public.events, public.photos, public.guests to authenticated;

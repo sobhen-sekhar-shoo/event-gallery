@@ -1,47 +1,61 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Find my photos</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Find my photos</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=DM+Sans:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script><script src="config.js"></script></head>
-<body><main><h1 id="t">Find my photos</h1>
-<div id="f" class="box"><div class="row"><input id="n" placeholder="Your name" autocomplete="name"><input id="m" type="tel" placeholder="Mobile number" autocomplete="tel"></div>
-<div class="row"><label for="s">Take a selfie (clear, front-facing):</label><input id="s" type="file" accept="image/*" capture="user"></div>
-<label class="c"><input id="ok" type="checkbox"><span class="mut">I agree to my selfie being used on my device to find my photos. The selfie is not uploaded or stored. My name and number are saved for the organiser.</span></label>
-<div class="row"><button class="p" id="go" onclick="go()">Find my photos</button></div></div>
-<div id="msg" class="mut"></div>
-<div id="res" class="hide"><div class="row"><h2 id="rt" style="flex:1"></h2><button class="p" onclick="zip()">Download all</button></div><div id="grid" class="grid"></div></div></main>
+<body><main><p class="brand">Event Gallery</p><h1 id="t">Find my photos</h1>
+<ol class="st"><li class="on">Your details</li><li>Face scan</li><li>Your photos</li></ol>
+<section id="s1" class="box"><h2>Who are you?</h2><p class="mut">So the host knows who looked for their photos.</p>
+<div class="row"><input id="n" placeholder="Your name" autocomplete="name" required></div><div class="row"><input id="m" type="tel" placeholder="Mobile number" autocomplete="tel" pattern="[0-9]{10}" maxlength="10" required></div>
+<label class="c"><input id="ok" type="checkbox"><span class="mut">I agree to my face scan being used on my device to find my photos. The scan is not uploaded or stored. My name and number are saved for the host.</span></label>
+<button class="p" onclick="next()">Next</button></section>
+<section id="s2" class="box hide"><h2>Scan your face</h2>
+<div class="cam" id="cam"><video id="v" playsinline muted></video><canvas id="cv"></canvas><div class="oval"></div></div>
+<div class="bar"><i id="bar"></i></div><p id="cm" class="mut" style="text-align:center">Starting camera...</p>
+<div id="alt" class="row hide"><input id="s" type="file" accept="image/*" capture="user" onchange="fromFile()"></div>
+<div class="row"><button onclick="stop();step(1)">Back</button></div></section>
+<div id="msg"></div>
+<div id="s3" class="hide"><div class="row"><h2 id="rt" style="flex:1"></h2><button onclick="step(1)">Scan again</button><button class="p" id="dz" onclick="zip()">Download all</button></div><div id="grid" class="grid"></div></div></main>
 <script>
 const sb=supabase.createClient(CFG.URL,CFG.ANON),$=i=>document.getElementById(i),slug=new URLSearchParams(location.search).get('e');
 const M='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/',pub=p=>sb.storage.from('photos').getPublicUrl(p).data.publicUrl;
-let ev=null,found=[];
-(async()=>{const{data}=await sb.from('events').select('*').eq('slug',slug||'').maybeSingle();ev=data;$('t').textContent=ev?ev.name:'Event not found';if(!ev)$('f').classList.add('hide')})();
-function say(t,err){const m=$('msg');m.textContent=t;m.style.color=err?'#b42318':'';m.scrollIntoView({behavior:'smooth',block:'center'})}
-function small(f){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);res(c)};i.onerror=()=>rej(new Error('Could not read this photo. Try another selfie.'));i.src=URL.createObjectURL(f)})}
-async function go(){
- const f=$('s').files[0],n=$('n').value.trim(),m=$('m').value.trim();
- if(!n||!m||!f)return say('Please enter your name, mobile number and a selfie.',1);
- if(!$('ok').checked)return say('Please tick the consent box.',1);
- $('go').disabled=true;
- try{
-  say('Loading face model (the first time can take 10-20 seconds)...');
-  await faceapi.nets.ssdMobilenetv1.loadFromUri(M);await faceapi.nets.faceLandmark68Net.loadFromUri(M);await faceapi.nets.faceRecognitionNet.loadFromUri(M);
-  say('Reading your selfie...');
-  const c=await small(f);
-  const me=await faceapi.detectSingleFace(c,new faceapi.SsdMobilenetv1Options({minConfidence:0.3})).withFaceLandmarks().withFaceDescriptor();
-  if(!me)return say('No face found. Try a brighter, front-facing selfie.',1);
-  say('Searching photos...');
-  await sb.from('guests').insert({event_id:ev.id,name:n,mobile:m});
-  const{data,error}=await sb.from('photos').select('id,path,descriptors').eq('event_id',ev.id);
-  if(error)throw error;
-  found=(data||[]).filter(p=>(p.descriptors||[]).some(d=>faceapi.euclideanDistance(me.descriptor,d)<0.58));
-  say(found.length?'':'No matches yet. New photos are added during the event, so try again later.');show();
- }catch(e){console.error(e);say('Something went wrong: '+(e.message||e)+'. Check your internet and try again.',1)}
- finally{$('go').disabled=false}
-}
-function show(){$('res').classList.toggle('hide',!found.length);$('rt').textContent=`${found.length} photo${found.length==1?'':'s'} found`;
- $('grid').innerHTML=found.map(p=>`<div class="ph" id="p${p.id}"><img loading="lazy" src="${pub(p.path)}"><div class="b"><button onclick="dl('${p.path}')">Download</button><button onclick="no('${p.id}')">Not me</button></div></div>`).join('')}
+const opt=()=>new faceapi.SsdMobilenetv1Options({minConfidence:0.4});
+let ev=null,found=[],stream=null,run=false;
+const ready=Promise.all([faceapi.nets.ssdMobilenetv1.loadFromUri(M),faceapi.nets.faceLandmark68Net.loadFromUri(M),faceapi.nets.faceRecognitionNet.loadFromUri(M)]);
+(async()=>{const{data}=await sb.from('events').select('*').eq('slug',slug||'').maybeSingle();ev=data;$('t').textContent=ev?ev.name:'Event not found';if(!ev){$('s1').classList.add('hide');$('msg').textContent='Check the QR code link and try again.'}})();
+function say(t,err){const m=$('msg');m.textContent=t;m.style.color=err?'#c0261c':'';if(t)m.scrollIntoView({behavior:'smooth',block:'center'})}
+function step(n){['s1','s2','s3'].forEach((s,i)=>$(s).classList.toggle('hide',i+1!==n));document.querySelectorAll('.st li').forEach((e,i)=>e.classList.toggle('on',i<n));say('');window.scrollTo({top:0,behavior:'smooth'})}
+function stop(){run=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function next(){if(!ev)return say('Event not found.',1);if(!$('n').value.trim()||!$('m').value.trim())return say('Please enter your name and mobile number.',1);
+ if(!$('ok').checked)return say('Please tick the consent box.',1);step(2);scan()}
+function dots(x,p,t,s){x.strokeStyle='rgba(255,255,255,.35)';x.lineWidth=s;x.beginPath();p.slice(0,17).forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));x.stroke();
+ p.forEach((q,i)=>{x.fillStyle=i%2?'#ff6b95':'#6ee7d0';x.beginPath();x.arc(q.x,q.y,s*(1.6+.9*Math.sin(t/3+i)),0,7);x.fill()})}
+async function scan(){run=true;const cm=$('cm'),bar=$('bar'),v=$('v');bar.style.width='0';$('alt').classList.add('hide');cm.textContent='Starting camera...';
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});v.srcObject=stream;await v.play()}
+ catch(e){stop();cm.textContent='Camera unavailable. Upload a selfie instead.';return $('alt').classList.remove('hide')}
+ cm.textContent='Loading face model...';await ready;if(!run)return;
+ const cv=$('cv'),x=cv.getContext('2d');cv.width=v.videoWidth;cv.height=v.videoHeight;$('cam').style.aspectRatio=v.videoWidth+'/'+v.videoHeight;
+ let hold=0,t=0;
+ while(run){try{
+  const d=await faceapi.detectSingleFace(v,opt()).withFaceLandmarks();x.clearRect(0,0,cv.width,cv.height);t++;
+  if(d){hold++;dots(x,d.landmarks.positions,t,cv.width/320);cm.textContent='Hold still...'}else{hold=0;cm.textContent='Place your face inside the oval'}
+  bar.style.width=Math.min(100,hold/8*100)+'%';
+  if(hold>=8){cm.textContent='Got it! Matching...';const f=await faceapi.detectSingleFace(v,opt()).withFaceLandmarks().withFaceDescriptor();
+   if(f){stop();return match(f.descriptor)}hold=0}
+ }catch(e){console.error(e);stop();return say('Scan failed: '+(e.message||e),1)}}}
+function small(f){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);res(c)};i.onerror=()=>rej(new Error('Could not read this photo.'));i.src=URL.createObjectURL(f)})}
+async function fromFile(){const f=$('s').files[0];if(!f)return;try{await ready;say('Reading your selfie...');
+ const d=await faceapi.detectSingleFace(await small(f),opt()).withFaceLandmarks().withFaceDescriptor();
+ if(!d)return say('No face found. Try a brighter, front-facing selfie.',1);match(d.descriptor)}catch(e){say('Something went wrong: '+(e.message||e),1)}}
+async function match(d){try{say('Searching photos...');await sb.from('guests').insert({event_id:ev.id,name:$('n').value.trim(),mobile:$('m').value.trim()});
+ const{data,error}=await sb.from('photos').select('id,path,descriptors').eq('event_id',ev.id);if(error)throw error;
+ found=(data||[]).filter(p=>(p.descriptors||[]).some(x=>faceapi.euclideanDistance(d,x)<0.50));show();step(3);
+ if(!found.length)say('No matches yet. New photos are added during the event, so try again later.')}
+ catch(e){console.error(e);say('Something went wrong: '+(e.message||e)+'. Check your internet and try again.',1)}}
+function show(){$('rt').textContent=found.length?`${found.length} photo${found.length==1?'':'s'} found`:'No photos found yet';$('dz').classList.toggle('hide',!found.length);
+ $('grid').innerHTML=found.map(p=>`<div class="ph"><img loading="lazy" src="${pub(p.path)}" alt="Your photo"><div class="b"><button onclick="dl('${p.path}')">Download</button><button onclick="no('${p.id}')">Not me</button></div></div>`).join('')}
 function no(id){found=found.filter(p=>p.id!==id);show()}
 async function dl(p){const b=await (await fetch(pub(p))).blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='photo.jpg';a.click()}
-async function zip(){const z=new JSZip();$('msg').textContent='Preparing zip...';let i=1;for(const p of found)z.file(`photo-${i++}.jpg`,await (await fetch(pub(p.path))).blob());
- const a=document.createElement('a');a.href=URL.createObjectURL(await z.generateAsync({type:'blob'}));a.download='my-photos.zip';a.click();$('msg').textContent=''}
+async function zip(){const z=new JSZip();say('Preparing zip...');let i=1;for(const p of found)z.file(`photo-${i++}.jpg`,await (await fetch(pub(p.path))).blob());
+ const a=document.createElement('a');a.href=URL.createObjectURL(await z.generateAsync({type:'blob'}));a.download='my-photos.zip';a.click();say('')}
 </script></body></html>
