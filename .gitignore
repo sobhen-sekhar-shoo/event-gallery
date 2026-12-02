@@ -1,0 +1,30 @@
+# Secret keys and Python files
+*.py
+watcher.py
+.env
+*.env
+
+# Watcher upload log
+.uploaded.txt
+
+# Photos
+EventPhotos/
+*.jpg
+*.jpeg
+*.png
+*.heic
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Zips
+*.zip
